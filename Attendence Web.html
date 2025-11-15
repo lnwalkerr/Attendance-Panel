@@ -1,0 +1,654 @@
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Attendance — Auto (Final) — Password Protected</title>
+
+<!-- SheetJS for Excel -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  :root{
+    --accent:#6a1b9a;
+    --purple:#8b2be2;
+    --green:#4caf50;
+    --red:#e53935;
+    --yellow:#ffca28;
+    --muted:#666;
+    --bg:#f6f7fb;
+    --card:#fff;
+  }
+  html,body{height:100%}
+  body{
+    font-family:"Segoe UI", Roboto, Arial, sans-serif;
+    background:linear-gradient(180deg,#e9f0ff 0%, #f7fafc 100%);
+    color:#222;
+    height:100%;
+    overflow:hidden;
+  }
+
+  /* LOGIN OVERLAY */
+  #loginBox{
+    position:fixed;
+    inset:0;
+    background: rgba(0,0,0,0.6);
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    z-index:9999;
+  }
+  #loginPanel{
+    width:340px;
+    background:#fff;
+    padding:22px;
+    border-radius:10px;
+    box-shadow:0 8px 40px rgba(10,10,30,0.4);
+    text-align:left;
+  }
+  #loginPanel h2{ margin:0 0 10px; color:var(--accent); }
+  #loginPanel label{ display:block; font-size:13px; color:#444; margin-top:8px; }
+  #loginPanel input{ width:100%; padding:8px 10px; margin-top:6px; border:1px solid #ddd; border-radius:6px; }
+  #loginPanel .row{ display:flex; gap:8px; margin-top:12px; }
+  #loginPanel .note{ font-size:12px; color:var(--muted); margin-top:10px; }
+
+  /* container fills window */
+  .app{
+    height:100%;
+    display:flex;
+    flex-direction:column;
+  }
+
+  header{
+    background:var(--accent);
+    color:#fff;
+    padding:14px 20px;
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:12px;
+  }
+  header .title{ font-size:18px; font-weight:700; }
+  header .meta{ font-size:13px; opacity:0.95; }
+  header .right{ display:flex; gap:8px; align-items:center; }
+
+  /* compact topbar: grid */
+  .topbar{
+    display:grid;
+    grid-template-columns: 220px 320px 1fr auto;
+    gap:12px;
+    align-items:start;
+    padding:12px 18px;
+    background:#fff;
+    border-bottom:1px solid rgba(0,0,0,0.06);
+  }
+
+  .card{
+    background:var(--card);
+    border:1px solid #e6e6f0;
+    padding:10px;
+    border-radius:8px;
+  }
+
+  .card label{ display:block; font-size:13px; color:var(--muted); margin-bottom:6px; }
+  input[type="text"], input[type="date"], input[type="file"], select{
+    width:100%; padding:8px 10px; border-radius:6px; border:1px solid #dcdfe8; background:white;
+  }
+
+  .small{ font-size:13px; color:var(--muted); }
+
+  .actions{
+    display:flex; gap:8px; align-items:center; justify-self:end;
+  }
+  button{
+    padding:8px 12px; border-radius:6px; border:0; cursor:pointer; background:var(--accent); color:#fff;
+  }
+  button.secondary{ background:#666; }
+  button.clear{ background:#ff7043; }
+  button.export{ background:#1976d2; }
+  button.bulk{ background:#8b2be2; }
+
+  /* top-cards showing first two employees */
+  .topCards{
+    padding:12px 18px;
+    display:flex;
+    gap:12px;
+  }
+  .topCard{
+    background:#fff;
+    border:1px solid #e6e6f0;
+    padding:12px 14px;
+    border-radius:8px;
+    min-width:220px;
+    box-shadow:0 2px 6px rgba(16,16,60,0.03);
+  }
+  .topCard .name{ font-weight:700; }
+  .topCard .meta{ font-size:13px; color:var(--muted); margin-top:6px; }
+
+  .main{
+    padding:14px 18px;
+    overflow:auto;
+    flex:1;
+  }
+
+  .counts{
+    display:flex; gap:12px; margin-bottom:12px;
+  }
+  .countBox{
+    background:#fff; border:1px solid #eee; padding:10px 14px; border-radius:8px; min-width:120px; text-align:center;
+  }
+  .countBox .num{ font-weight:700; font-size:18px; }
+
+  .tableWrap{
+    background:#fff;
+    border:1px solid #e6e9f0;
+    border-radius:8px;
+    overflow:auto;
+  }
+  table{
+    width:100%; border-collapse:collapse; min-width:900px;
+  }
+  th,td{ padding:10px 12px; border-bottom:1px dashed #eef1fb; text-align:left; font-size:14px; vertical-align:middle;}
+  th{ background:linear-gradient(180deg,#fbf8ff,#f6f2ff); position:sticky; top:0; z-index:2; }
+  .emp-id{ font-weight:700; color:#333; }
+  .emp-role{ font-size:12px; color:var(--muted); }
+  .statusBtns button{ padding:6px 8px; font-size:13px; margin-right:6px; border-radius:6px; box-shadow:none; border:0; color:#fff; cursor:pointer; }
+  .present{ background:var(--green); } .absent{ background:var(--red); } .leave{ background:var(--yellow); color:#222; }
+
+  .badge{ display:inline-block; padding:6px 8px; border-radius:6px; font-size:12px; color:#fff; }
+  .footer{ background:var(--purple); padding:12px 18px; color:#fff; text-align:center; }
+
+  /* responsive */
+  @media (max-width:980px){
+    .topbar{ grid-template-columns: 1fr; }
+    .topCards{ flex-direction:column; }
+    table{ min-width:600px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- LOGIN OVERLAY -->
+<div id="loginBox" aria-hidden="false">
+  <div id="loginPanel" role="dialog" aria-label="Login panel">
+    <h2>Login — Attendance</h2>
+
+    <label for="loginUser">Username</label>
+    <input id="loginUser" type="text" placeholder="Username" autocomplete="username">
+
+    <label for="loginPass">Password</label>
+    <input id="loginPass" type="password" placeholder="Password" autocomplete="current-password">
+
+    <div class="row" style="margin-top:12px;">
+      <button id="loginBtn" style="flex:1;background:var(--accent);color:#fff;">Login</button>
+      <button id="cancelBtn" style="flex:1;background:#ccc;color:#111;">Cancel</button>
+    </div>
+
+    <div class="note" id="loginMsg" style="display:none;color:#c62828;">Invalid username or password</div>
+
+    <div class="note">Please contact to Yatish sir for the password: <strong>Yatish.kushwah@bwtech.in</strong> / <strong>8954466629</strong></div>
+  </div>
+</div>
+
+<!-- APP -->
+  <div class="app" id="appRoot" aria-hidden="true">
+    <header>
+      <div>
+        <div class="title">Brandworks Technologies Pvt Ltd</div>
+        <div class="meta">Powerbnk Floor Attendance</div>
+      </div>
+      <div class="right">
+        <div class="meta">Floor Manager: Mr Rahul_Kumar</div>
+        <button id="logoutBtn" style="background:#ff5252;">Logout</button>
+      </div>
+    </header>
+
+    <div class="topbar" role="region" aria-label="Top controls">
+      <div class="card">
+        <label for="attDate">Date (Choose)</label>
+        <input id="attDate" type="date" />
+      </div>
+
+      <div class="card">
+        <label for="searchName">Search / Filter Employee</label>
+        <input id="searchName" placeholder="Yatish" type="text" />
+      </div>
+
+      <div class="card">
+        <label for="newEmp">Scan Employee QR / Manual Entry</label>
+        <div style="display:flex;gap:8px;">
+          <input id="newEmp" placeholder="e.g. Yatish - 5979 - Senior Engineer" type="text" />
+          <button id="addBtn">Add</button>
+        </div>
+
+        <div style="display:flex;gap:8px;margin-top:8px;">
+          <button class="secondary" id="loadSample">Load Sample</button>
+          <button class="clear" id="clearAll" title="Clear all employees and records">Clear All</button>
+        </div>
+
+        <div style="margin-top:10px;">
+          <label style="font-size:12px;color:var(--muted)">Upload Attendance Excel</label>
+          <input id="excelFile" type="file" accept=".xlsx,.xls" style="margin-top:6px;" />
+          <div class="small" style="margin-top:6px;">Excel upload karein → employees auto-import & previous-day data fill</div>
+        </div>
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:8px;align-items:flex-end;justify-content:center;">
+        <div style="display:flex;gap:8px;">
+          <button class="export" id="exportCSV">Export CSV</button>
+          <button id="printBtn">Print</button>
+        </div>
+        <div class="small" style="opacity:0.9;">Autosave: <span id="saveStatus">Ready</span></div>
+      </div>
+    </div>
+
+    <div class="topCards" id="topCards" aria-hidden="false"></div>
+
+    <div class="main">
+      <div class="counts" aria-live="polite">
+        <div class="countBox"><div class="small">Present</div><div class="num" id="presentCount">0</div></div>
+        <div class="countBox"><div class="small">Absent</div><div class="num" id="absentCount">0</div></div>
+        <div class="countBox"><div class="small">Leave</div><div class="num" id="leaveCount">0</div></div>
+      </div>
+
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:10px;flex-wrap:wrap;">
+        <div style="display:flex;gap:8px;">
+          <button class="bulk" id="allPresent">All Present</button>
+          <button class="bulk" id="allAbsent">All Absent</button>
+          <button class="bulk" id="allLeave">All Leave</button>
+        </div>
+        <div class="small">Tip: Excel se upload karne par previous day ke status auto-fill honge (agar sheet me columns mile)</div>
+      </div>
+
+      <div class="tableWrap" role="table" aria-label="Employee attendance table">
+        <table id="empTable">
+          <thead>
+            <tr>
+              <th style="width:60px">#</th>
+              <th>Emp Name / ID / Role</th>
+              <th style="width:260px">Status</th>
+              <th style="width:180px">Before Day</th>
+              <th style="width:140px">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="tbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="footer">Attendance saved locally in your browser. Use Export to download CSV.</div>
+  </div>
+
+<script>
+(function(){
+  // --------- LOGIN CONFIG ----------
+  const LOGIN_USER = "Admin";   // default username
+  const LOGIN_PASS = "1234";    // default password
+  const LOGIN_KEY = 'attendance_logged_v1'; // localStorage key
+
+  // element refs
+  const loginBox = document.getElementById('loginBox');
+  const loginBtn = document.getElementById('loginBtn');
+  const cancelBtn = document.getElementById('cancelBtn');
+  const loginMsg = document.getElementById('loginMsg');
+  const loginUser = document.getElementById('loginUser');
+  const loginPass = document.getElementById('loginPass');
+  const appRoot = document.getElementById('appRoot');
+  const logoutBtn = document.getElementById('logoutBtn');
+
+  function showApp(){
+    loginBox.style.display = 'none';
+    appRoot.setAttribute('aria-hidden','false');
+  }
+  function hideApp(){
+    loginBox.style.display = 'flex';
+    appRoot.setAttribute('aria-hidden','true');
+  }
+
+  function checkLogin(){
+    const u = loginUser.value.trim();
+    const p = loginPass.value.trim();
+    if(u === LOGIN_USER && p === LOGIN_PASS){
+      localStorage.setItem(LOGIN_KEY, 'yes');
+      loginMsg.style.display = 'none';
+      showApp();
+    } else {
+      loginMsg.style.display = 'block';
+    }
+  }
+
+  function logout(){
+    localStorage.removeItem(LOGIN_KEY);
+    // clear input
+    loginUser.value = '';
+    loginPass.value = '';
+    hideApp();
+  }
+
+  // click handlers
+  loginBtn.addEventListener('click', checkLogin);
+  cancelBtn.addEventListener('click', ()=>{ /* keep overlay; allow user to close inputs */ loginUser.value=''; loginPass.value=''; loginMsg.style.display='none'; });
+  logoutBtn.addEventListener('click', ()=>{ if(confirm('Logout?')) logout(); });
+
+  // Enter key submits login
+  [loginUser, loginPass].forEach(inp=>{
+    inp.addEventListener('keydown', function(e){
+      if(e.key === 'Enter') checkLogin();
+    });
+  });
+
+  // auto-check on load
+  window.addEventListener('load', ()=>{
+    if(localStorage.getItem(LOGIN_KEY) === 'yes'){
+      showApp();
+    } else {
+      hideApp();
+    }
+  });
+
+  // ---------- REST OF ATTENDANCE APP ----------
+  const LS_KEY = 'attendance_app_final_v1';
+  const dateInput = document.getElementById('attDate');
+  const newEmpInput = document.getElementById('newEmp');
+  const addBtn = document.getElementById('addBtn');
+  const tbody = document.getElementById('tbody');
+  const presentCountEl = document.getElementById('presentCount');
+  const absentCountEl = document.getElementById('absentCount');
+  const leaveCountEl = document.getElementById('leaveCount');
+  const exportCSV = document.getElementById('exportCSV');
+  const printBtn = document.getElementById('printBtn');
+  const searchInput = document.getElementById('searchName');
+  const loadSample = document.getElementById('loadSample');
+  const clearAll = document.getElementById('clearAll');
+  const allPresentBtn = document.getElementById('allPresent');
+  const allAbsentBtn = document.getElementById('allAbsent');
+  const allLeaveBtn = document.getElementById('allLeave');
+  const excelFileInput = document.getElementById('excelFile');
+  const saveStatusEl = document.getElementById('saveStatus');
+  const topCardsEl = document.getElementById('topCards');
+
+  let sheetData = [];
+  let state = { date: null, employees: [] };
+
+  function uid(){ return Math.random().toString(36).slice(2,9); }
+  function nowISO(){ return new Date().toISOString().slice(0,10); }
+
+  function saveLocal(){
+    try{
+      localStorage.setItem(LS_KEY, JSON.stringify(state));
+      saveStatusEl.innerText = 'Saved ' + (new Date()).toLocaleTimeString();
+    }catch(e){
+      console.error(e);
+      saveStatusEl.innerText = 'Save failed';
+    }
+  }
+
+  function loadLocal(){
+    const raw = localStorage.getItem(LS_KEY);
+    if(raw){
+      try{
+        state = JSON.parse(raw);
+        if(!state || !Array.isArray(state.employees)) state = { date:null, employees: [] };
+      }catch(e){
+        state = { date:null, employees: [] };
+      }
+    }
+  }
+
+  function escapeHtml(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+  function capitalize(s){ return String(s||'').charAt(0).toUpperCase()+String(s||'').slice(1); }
+
+  function renderTopCards(){
+    topCardsEl.innerHTML = '';
+    state.employees.slice(0,2).forEach(e=>{
+      const div = document.createElement('div'); div.className='topCard';
+      div.innerHTML = '<div class="name">'+escapeHtml(e.name||'—')+'</div><div class="meta">ID: '+escapeHtml(e.id||'—') + (e.role? ' • '+escapeHtml(e.role):'') + '</div>';
+      topCardsEl.appendChild(div);
+    });
+  }
+
+  function render(){
+    tbody.innerHTML = '';
+    const filter = (searchInput.value || '').trim().toLowerCase();
+
+    state.employees.forEach((emp, idx) => {
+      if(filter){
+        const hay = (emp.name + ' ' + (emp.id||'') + ' ' + (emp.role||'')).toLowerCase();
+        if(!hay.includes(filter)) return;
+      }
+
+      const tr = document.createElement('tr');
+
+      // index
+      const tdIndex = document.createElement('td'); tdIndex.textContent = idx+1; tr.appendChild(tdIndex);
+
+      // name/id/role
+      const tdName = document.createElement('td');
+      tdName.innerHTML = '<div class="emp-id">'+escapeHtml(emp.name||'—')+'</div><div class="emp-role">ID: '+escapeHtml(emp.id||'—') + (emp.role? ' • '+escapeHtml(emp.role):'') + '</div>';
+      tr.appendChild(tdName);
+
+      // status
+      const tdStatus = document.createElement('td');
+      const statusWrap = document.createElement('div'); statusWrap.className='statusBtns';
+      const btnP = document.createElement('button'); btnP.className='present'; btnP.textContent='Present'; btnP.onclick = ()=> setStatus(emp.uid,'present');
+      const btnA = document.createElement('button'); btnA.className='absent'; btnA.textContent='Absent'; btnA.onclick = ()=> setStatus(emp.uid,'absent');
+      const btnL = document.createElement('button'); btnL.className='leave'; btnL.textContent='Leave'; btnL.onclick = ()=> setStatus(emp.uid,'leave');
+      statusWrap.appendChild(btnP); statusWrap.appendChild(btnA); statusWrap.appendChild(btnL);
+
+      const cur = document.createElement('div'); cur.style.marginTop='8px';
+      if(emp.status && emp.status !== 'none'){
+        const span = document.createElement('span'); span.className = 'badge '+emp.status; span.textContent = capitalize(emp.status);
+        cur.appendChild(span);
+      } else {
+        const small = document.createElement('div'); small.style.color='#888'; small.textContent='No mark yet'; cur.appendChild(small);
+      }
+
+      tdStatus.appendChild(statusWrap);
+      tdStatus.appendChild(cur);
+      tr.appendChild(tdStatus);
+
+      // before day
+      const tdBefore = document.createElement('td');
+      const inBefore = document.createElement('input'); inBefore.type='text'; inBefore.style.width='100%'; inBefore.value = emp.beforeDay || '';
+      inBefore.onchange = (e)=> setBefore(emp.uid, e.target.value);
+      tdBefore.appendChild(inBefore);
+      tr.appendChild(tdBefore);
+
+      // actions
+      const tdActions = document.createElement('td');
+      const del = document.createElement('button'); del.className='secondary'; del.textContent='Remove';
+      del.onclick = ()=> { if(confirm('Remove '+emp.name+'?')) removeEmployee(emp.uid); };
+      const edit = document.createElement('button'); edit.textContent='Edit';
+      edit.onclick = ()=> {
+        const nv = prompt('Edit as: Name - ID - Role', emp.name + ' - ' + (emp.id||'') + ' - ' + (emp.role||''));
+        if(nv !== null){
+          const parts = nv.split('-').map(s=>s.trim());
+          emp.name = parts[0] || emp.name;
+          emp.id = parts[1] || emp.id;
+          emp.role = parts[2] || emp.role;
+          saveLocal(); render(); renderTopCards();
+        }
+      };
+      tdActions.appendChild(del); tdActions.appendChild(edit);
+      tr.appendChild(tdActions);
+
+      tbody.appendChild(tr);
+    });
+
+    updateCounts();
+    renderTopCards();
+  }
+
+  function updateCounts(){
+    let p=0,a=0,l=0;
+    state.employees.forEach(e=>{
+      if(e.status==='present') p++;
+      else if(e.status==='absent') a++;
+      else if(e.status==='leave') l++;
+    });
+    presentCountEl.textContent = p;
+    absentCountEl.textContent = a;
+    leaveCountEl.textContent = l;
+  }
+
+  function setStatus(uid, status){
+    const emp = state.employees.find(x=>x.uid===uid);
+    if(!emp) return;
+    emp.status = (emp.status === status) ? 'none' : status;
+    saveLocal(); render();
+  }
+
+  function setBefore(uid,txt){
+    const emp = state.employees.find(x=>x.uid===uid);
+    if(!emp) return;
+    emp.beforeDay = txt;
+    saveLocal();
+  }
+
+  function addEmployeeFromString(str){
+    const parts = str.split('-').map(s=>s.trim());
+    const name = parts[0] || ('Employee '+(state.employees.length+1));
+    const id = parts[1] || '';
+    const role = parts[2] || '';
+    const emp = { uid: uid(), name, id, role, status: 'present', beforeDay: '' };
+    state.employees.unshift(emp);
+    saveLocal(); render();
+  }
+
+  function removeEmployee(uid){
+    state.employees = state.employees.filter(e=>e.uid!==uid);
+    saveLocal(); render();
+  }
+
+  function exportToCSV(){
+    const rows = [['Date','Name','ID','Role','Status','BeforeDay']];
+    const dateVal = state.date || dateInput.value || nowISO();
+    state.employees.forEach(e=>{
+      rows.push([dateVal, e.name, e.id||'', e.role||'', e.status||'none', e.beforeDay||'']);
+    });
+    const csv = rows.map(r=>r.map(c=>'"'+String(c||'').replace(/"/g,'""')+'"').join(',')).join('\n');
+    const blob = new Blob([csv], {type:'text/csv;charset=utf-8;'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href = url; a.download = 'attendance_'+dateVal+'.csv';
+    document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+  }
+
+  // Excel handling
+  excelFileInput.addEventListener('change', function(e){
+    const file = e.target.files[0];
+    if(!file) return;
+    const reader = new FileReader();
+    reader.onload = function(evt){
+      const data = new Uint8Array(evt.target.result);
+      const workbook = XLSX.read(data, { type:'array' });
+      const sheet = workbook.Sheets[workbook.SheetNames[0]];
+      sheetData = XLSX.utils.sheet_to_json(sheet, { defval: '' });
+      alert('Excel loaded: ' + sheetData.length + ' rows');
+
+      // import employees if none exist
+      if(!state.employees.length){
+        sheetData.forEach(row=>{
+          const keys = Object.keys(row);
+          const nameKey = keys.find(k=>/name/i.test(k)) || keys[0];
+          const idKey = keys.find(k=>/emp.*id|id/i.test(k)) || keys[1] || 'ID';
+          const name = String(row[nameKey] || '').trim();
+          if(name){
+            state.employees.push({
+              uid: uid(),
+              name: name,
+              id: String(row[idKey] || '').trim(),
+              role: '',
+              status: 'present',
+              beforeDay: ''
+            });
+          }
+        });
+        saveLocal();
+      }
+
+      // if date chosen, try populate prev day
+      if(dateInput.value) populateBeforeDayFromExcel(dateInput.value);
+      render();
+    };
+    reader.readAsArrayBuffer(file);
+  });
+
+  // Try to find previous day status from sheetData
+  function populateBeforeDayFromExcel(selectedDate){
+    if(!sheetData || !sheetData.length) return;
+    if(!selectedDate) return;
+    const sel = new Date(selectedDate);
+    const prev = new Date(sel);
+    prev.setDate(sel.getDate() - 1);
+    const prevDay = prev.getDate();
+
+    state.employees.forEach(emp=>{
+      const row = sheetData.find(r=>{
+        const keys = Object.keys(r);
+        const nameKey = keys.find(k=>/name/i.test(k));
+        const idKey = keys.find(k=>/emp.*id|id/i.test(k));
+        const nameVal = nameKey ? String(r[nameKey]||'').trim().toLowerCase() : '';
+        const idVal = idKey ? String(r[idKey]||'').trim() : '';
+        const matchName = nameVal && nameVal === String(emp.name||'').trim().toLowerCase();
+        const matchId = idVal && idVal === String(emp.id||'').trim();
+        return matchName || matchId;
+      });
+
+      if(row){
+        let status = undefined;
+        const keys = Object.keys(row);
+        for(const k of keys){
+          const kk = String(k).trim();
+          if(kk.toLowerCase().includes('befor') || kk.toLowerCase().includes('before') || kk.toLowerCase().includes('prev')){
+            status = row[k]; break;
+          }
+          if(Number(kk) === prevDay) { status = row[k]; break; }
+          if(kk.endsWith(String(prevDay))) { status = row[k]; break; }
+        }
+        emp.beforeDay = (status !== undefined && String(status).trim() !== '') ? String(status).trim() : (emp.beforeDay || 'No Data');
+      } else {
+        emp.beforeDay = emp.beforeDay || 'No Data';
+      }
+    });
+
+    saveLocal(); render();
+  }
+
+  // Bulk actions
+  allPresentBtn.addEventListener('click', ()=>{ state.employees.forEach(e=>e.status='present'); saveLocal(); render(); });
+  allAbsentBtn.addEventListener('click', ()=>{ state.employees.forEach(e=>e.status='absent'); saveLocal(); render(); });
+  allLeaveBtn.addEventListener('click', ()=>{ state.employees.forEach(e=>e.status='leave'); saveLocal(); render(); });
+
+  // Add / inputs
+  addBtn.onclick = ()=>{ const v = newEmpInput.value.trim(); if(!v) return addEmployeeFromString(v); newEmpInput.value=''; };
+  newEmpInput.addEventListener('keydown', e=>{ if(e.key === 'Enter'){ const v=newEmpInput.value.trim(); if(v) addEmployeeFromString(v); newEmpInput.value=''; } });
+  searchInput.addEventListener('input', render);
+  loadSample.addEventListener('click', ()=>{ ['Yatish - 5979 - Senior Engineer','Rahul - 5980 - Floor Manager','Anita - 5981 - QA Lead','Vikram - 5982 - Developer'].forEach(s=> addEmployeeFromString(s)); });
+  clearAll.addEventListener('click', ()=>{ if(confirm('Clear all employees and attendance records?')){ state={date:null,employees:[]}; saveLocal(); render(); } });
+
+  exportCSV.addEventListener('click', exportToCSV);
+  printBtn.addEventListener('click', ()=> window.print());
+
+  // initial
+  loadLocal();
+  if(!state.date) dateInput.value = nowISO();
+  else dateInput.value = state.date;
+
+  state.employees.forEach(e=>{ if(!e.status || e.status==='') e.status='present'; });
+  render();
+
+  // when date changes, set state.date and try populate
+  dateInput.addEventListener('change', ()=>{
+    state.date = dateInput.value;
+    saveLocal();
+    populateBeforeDayFromExcel(dateInput.value);
+  });
+
+  // expose
+  window.populateBeforeDayFromExcel = populateBeforeDayFromExcel;
+
+})();
+</script>
+</body>
+</html>
